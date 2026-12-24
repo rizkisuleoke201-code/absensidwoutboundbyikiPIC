@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aplikasi Absensi 1 Tahun</title>
+  <style>
+    * { box-sizing: border-box; font-family: Arial, sans-serif; }
+    body { margin: 0; padding: 16px; background: #f4f6f8; color: #111; }
+    h1 { margin: 0 0 12px; font-size: 20px; }
+    .toolbar {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+      background: #fff; padding: 12px; border: 1px solid #cbd5e1;
+      border-radius: 6px; margin-bottom: 14px;
+    }
+    .toolbar label { font-size: 13px; font-weight: bold; }
+    select, input[type="number"], button {
+      padding: 6px 10px; font-size: 13px; border: 1px solid #94a3b8;
+      border-radius: 4px; background: #fff;
+    }
+    button { cursor: pointer; font-weight: bold; }
+    .btn-primary { background: #2563eb; color: #fff; border-color: #1d4ed8; }
+    .btn-success { background: #16a34a; color: #fff; border-color: #15803d; }
+    .btn-danger { background: #dc2626; color: #fff; border-color: #b91c1c; }
+    .btn-nav { background: #e2e8f0; }
+    .summary-bar {
+      display: flex; gap: 16px; margin-bottom: 12px; flex-wrap: wrap;
+    }
+    .card {
+      background: #fff; border: 1px solid #cbd5e1; border-radius: 6px;
+      padding: 8px 14px; font-size: 13px; min-width: 170px;
+    }
+    .card strong { display: block; font-size: 18px; margin-top: 2px; }
+    .table-wrap {
+      overflow-x: auto; background: #fff; border: 1px solid #000;
+    }
+    table {
+      border-collapse: collapse; width: max-content; table-layout: fixed;
+      font-size: 12px;
+    }
+    th, td {
+      border: 1px solid #000; text-align: center; padding: 0; height: 28px;
+      overflow: hidden;
+    }
+    .bg-yellow { background: #ffff00; }
+    .bg-green { background: #00e600; }
+    .bg-orange { background: #ff9900; }
+    .bg-red { background: #ff0000; color: #000; font-weight: bold; }
+    .bg-gray { background: #d9d9d9; }
+    td input {
+      display: block; width: 100%; height: 100%; border: none;
+      background: transparent; color: inherit; text-align: center;
+      font-size: 12px; outline: none; padding: 0 2px;
+    }
+    td input::-webkit-inner-spin-button,
+    td input::-webkit-outer-spin-button {
+      -webkit-appearance: none; margin: 0;
+    }
+    td input:focus { background: #e0f2fe; color: #111; }
+    td.name-col input, td.job-col input { text-align: left; padding-left: 4px; }
+    .w-no { width: 36px; }
+    .w-name { width: 135px; }
+    .w-job { width: 95px; }
+    .w-tot { width: 54px; }
+    .w-day { width: 64px; }
+    .del-btn {
+      background: none; border: none; color: #dc2626; font-weight: bold;
+      cursor: pointer; padding: 0 5px; flex-shrink: 0;
+    }
+    .footer-note { font-size: 12px; color: #475569; margin-top: 10px; }
+  </style>
+</head>
+<body>
+
+  <h1>Aplikasi Absensi Kehadiran, Lembur & NBH (1 Tahun)</h1>
+
+  <div class="toolbar">
+    <label>Tahun:
+      <input type="number" id="yearSelect" value="2026" min="2020" max="2035" style="width:76px;" />
+    </label>
+    <label>Bulan:
+      <select id="monthSelect"></select>
+    </label>
+    <label>Minggu ke-:
+      <select id="weekSelect"></select>
+    </label>
+    <button class="btn-nav" id="prevWeekBtn">◀ Minggu Sebelumnya</button>
+    <button class="btn-nav" id="nextWeekBtn">Minggu Berikutnya ▶</button>
+    <button class="btn-primary" id="addEmpBtn">+ Tambah Karyawan</button>
+    <button class="btn-success" id="exportCsvBtn">Ekspor CSV (Tahun Ini)</button>
+  </div>
+
+  <div class="summary-bar">
+    <div class="card">Total Hadir (Tahun <span id="sumYear1"></span>)<strong id="yearTotalHadir">0</strong></div>
+    <div class="card">Total Lembur (Tahun <span id="sumYear2"></span>)<strong id="yearTotalLembur">0</strong></div>
+    <div class="card">Total NBH (Tahun <span id="sumYear3"></span>)<strong id="yearTotalNbh">0</strong></div>
+  </div>
+
+  <div class="table-wrap">
+    <table id="absensiTable"></table>
+  </div>
+
+  <div class="footer-note">
+    Tips: Klik sel untuk mengisi angka (contoh: 1 untuk hadir). Data tersimpan otomatis di browser Anda.
+  </div>
+
+<script>
+  const HARI = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+  const BULAN = [
+    "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+    "Juli", "Agustus", "September", "Oktober", "November", "Desember"
+  ];
+  const STORAGE_KEY = "absensi_app_data_v1";
+
+  const defaultData = {
+    employees: [
+      { id: 1, nama: "Yoga", jobdesk: "Packing" },
+      { id: 2, nama: "Hendri", jobdesk: "RPL" },
+      { id: 3, nama: "Senly", jobdesk: "Manifest" },
+      { id: 4, nama: "Rafdi", jobdesk: "GK" },
+      { id: 5, nama: "", jobdesk: "" },
+      { id: 6, nama: "", jobdesk: "" },
+      { id: 7, nama: "", jobdesk: "" },
+      { id: 8, nama: "", jobdesk: "" }
+    ],
+    records: {
+      "1|2026-12-22": { h: 1, l: "", n: "" },
+      "1|2026-12-23": { h: 1, l: "", n: "" },
+      "2|2026-12-22": { h: 1, l: "", n: "" },
+      "2|2026-12-23": { h: 1, l: "", n: "" },
+      "3|2026-12-22": { h: 1, l: "", n: "" },
+      "3|2026-12-23": { h: 1, l: "", n: "" },
+      "4|2026-12-22": { h: 1, l: "", n: "" },
+      "4|2026-12-23": { h: 1, l: "", n: "" }
+    }
+  };
+
+  let state = loadState();
+  let currentYear = 2026;
+  let currentMonth = 11; // Desember (0-indexed)
+  let currentWeekIdx = 3; // 22-28
+
+  const yearSelect = document.getElementById("yearSelect");
+  const monthSelect = document.getElementById("monthSelect");
+  const weekSelect = document.getElementById("weekSelect");
+
+  BULAN.forEach((b, i) => {
+    const opt = document.createElement("option");
+    opt.value = i;
+    opt.textContent = b;
+    monthSelect.appendChild(opt);
+  });
+  monthSelect.value = currentMonth;
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      return raw ? JSON.parse(raw) : structuredClone(defaultData);
+    } catch {
+      return structuredClone(defaultData);
+    }
+  }
+
+  function saveState() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  }
+
+  function pad(n) { return String(n).padStart(2, "0"); }
+
+  function formatDateKey(y, m, d) {
+    return `${y}-${pad(m + 1)}-${pad(d)}`;
+  }
+
+  function getWeeksInMonth(y, m) {
+    const lastDay = new Date(y, m + 1, 0).getDate();
+    const weeks = [];
+    for (let start = 1; start <= lastDay; start += 7) {
+      const end = Math.min(start + 6, lastDay);
+      const days = [];
+      for (let d = start; d <= end; d++) {
+        const dt = new Date(y, m, d);
+        days.push({
+          date: d,
+          dayName: HARI[dt.getDay()],
+          isSunday: dt.getDay() === 0,
+          key: formatDateKey(y, m, d)
+        });
+      }
+      weeks.push({ label: `${start}-${end}`, days });
+    }
+    return weeks;
+  }
+
+  function populateWeeks() {
+    const weeks = getWeeksInMonth(currentYear, currentMonth);
+    weekSelect.innerHTML = "";
+    weeks.forEach((w, idx) => {
+      const opt = document.createElement("option");
+      opt.value = idx;
+      opt.textContent = `Tanggal ${w.label}`;
+      weekSelect.appendChild(opt);
+    });
+    if (currentWeekIdx >= weeks.length) currentWeekIdx = weeks.length - 1;
+    weekSelect.value = currentWeekIdx;
+  }
+
+  function getRec(empId, dateKey) {
+    return state.records[`${empId}|${dateKey}`] || { h: "", l: "", n: "" };
+  }
+
+  function setRec(empId, dateKey, field, val) {
+    const k = `${empId}|${dateKey}`;
+    if (!state.records[k]) state.records[k] = { h: "", l: "", n: "" };
+    state.records[k][field] = val === "" ? "" : Number(val);
+    if (state.records[k].h === "" && state.records[k].l === "" && state.records[k].n === "") {
+      delete state.records[k];
+    }
+    saveState();
+    renderTotals();
+  }
+
+  function renderTotals() {
+    const weeks = getWeeksInMonth(currentYear, currentMonth);
+    const days = weeks[currentWeekIdx].days;
+
+    state.employees.forEach(emp => {
+      let th = 0, tl = 0, tn = 0;
+      days.forEach(d => {
+        const r = getRec(emp.id, d.key);
+        th += Number(r.h) || 0;
+        tl += Number(r.l) || 0;
+        tn += Number(r.n) || 0;
+      });
+      const elH = document.getElementById(`th-${emp.id}`);
+      const elL = document.getElementById(`tl-${emp.id}`);
+      const elN = document.getElementById(`tn-${emp.id}`);
+      if (elH) elH.textContent = th;
+      if (elL) elL.textContent = tl;
+      if (elN) elN.textContent = tn;
+    });
+
+    let yh = 0, yl = 0, yn = 0;
+    const prefix = `${currentYear}-`;
+    for (const [k, r] of Object.entries(state.records)) {
+      const datePart = k.split("|")[1];
+      if (datePart && datePart.startsWith(prefix)) {
+        yh += Number(r.h) || 0;
+        yl += Number(r.l) || 0;
+        yn += Number(r.n) || 0;
+      }
+    }
+    document.getElementById("sumYear1").textContent = currentYear;
+    document.getElementById("sumYear2").textContent = currentYear;
+    document.getElementById("sumYear3").textContent = currentYear;
+    document.getElementById("yearTotalHadir").textContent = yh;
+    document.getElementById("yearTotalLembur").textContent = yl;
+    document.getElementById("yearTotalNbh").textContent = yn;
+  }
+
+  function renderTable() {
+    populateWeeks();
+    const weeks = getWeeksInMonth(currentYear, currentMonth);
+    const days = weeks[currentWeekIdx].days;
+    const nDays = days.length;
+    const table = document.getElementById("absensiTable");
+
+    let html = `
+      <colgroup>
+        <col class="w-no" />
+        <col class="w-name" />
+        <col class="w-job" />
+        <col class="w-tot" />
+        <col class="w-tot" />
+        <col class="w-tot" />
+        ${days.map(() => `<col class="w-day" />`).join("")}
+        ${days.map(() => `<col class="w-day" />`).join("")}
+        ${days.map(() => `<col class="w-day" />`).join("")}
+      </colgroup>
+      <thead>
+        <tr>
+          <th colspan="${6 + nDays}" class="bg-gray">ABSENSI KEHADIRAN (${BULAN[currentMonth].toUpperCase()} ${currentYear})</th>
+          <th colspan="${nDays}" class="bg-gray">LEMBUR</th>
+          <th colspan="${nDays}" class="bg-gray">NBH</th>
+        </tr>
+        <tr>
+          <th rowspan="2" class="bg-yellow">No</th>
+          <th rowspan="2" class="bg-yellow">Nama</th>
+          <th rowspan="2" class="bg-yellow">Jobdesk</th>
+          <th class="bg-yellow">Total</th>
+          <th class="bg-green">Total</th>
+          <th class="bg-orange">Total</th>
+          ${days.map(d => `<th class="${d.isSunday ? 'bg-red' : 'bg-yellow'}">${d.dayName}</th>`).join("")}
+          ${days.map(d => `<th class="${d.isSunday ? 'bg-red' : 'bg-green'}">${d.dayName}</th>`).join("")}
+          ${days.map(d => `<th class="${d.isSunday ? 'bg-red' : 'bg-orange'}">${d.dayName}</th>`).join("")}
+        </tr>
+        <tr>
+          <th class="bg-yellow">Hari</th>
+          <th class="bg-green">Lembur</th>
+          <th class="bg-orange">NBH</th>
+          ${days.map(d => `<th class="${d.isSunday ? 'bg-red' : 'bg-yellow'}">${d.date}</th>`).join("")}
+          ${days.map(d => `<th class="${d.isSunday ? 'bg-red' : 'bg-green'}">${d.date}</th>`).join("")}
+          ${days.map(d => `<th class="${d.isSunday ? 'bg-red' : 'bg-orange'}">${d.date}</th>`).join("")}
+        </tr>
+      </thead>
+      <tbody>
+    `;
+
+    state.employees.forEach((emp, idx) => {
+      html += `<tr>
+        <td>${idx + 1}</td>
+        <td class="name-col">
+          <div style="display:flex;align-items:center;height:100%;">
+            <input type="text" value="${emp.nama}" placeholder="Nama..." data-emp="${emp.id}" data-meta="nama" />
+            <button class="del-btn" title="Hapus baris" onclick="deleteEmp(${emp.id})">×</button>
+          </div>
+        </td>
+        <td class="job-col">
+          <input type="text" value="${emp.jobdesk}" placeholder="Jobdesk..." data-emp="${emp.id}" data-meta="jobdesk" />
+        </td>
+        <td id="th-${emp.id}">0</td>
+        <td id="tl-${emp.id}">0</td>
+        <td id="tn-${emp.id}">0</td>
+      `;
+
+      // Kehadiran
+      days.forEach(d => {
+        const val = getRec(emp.id, d.key).h;
+        html += `<td class="${d.isSunday ? 'bg-red' : ''}">
+          <input type="number" min="0" value="${val}" data-emp="${emp.id}" data-key="${d.key}" data-field="h" />
+        </td>`;
+      });
+
+      // Lembur
+      days.forEach(d => {
+        const val = getRec(emp.id, d.key).l;
+        html += `<td class="${d.isSunday ? 'bg-red' : ''}">
+          <input type="number" min="0" value="${val}" data-emp="${emp.id}" data-key="${d.key}" data-field="l" />
+        </td>`;
+      });
+
+      // NBH
+      days.forEach(d => {
+        const val = getRec(emp.id, d.key).n;
+        html += `<td class="${d.isSunday ? 'bg-red' : ''}">
+          <input type="number" min="0" value="${val}" data-emp="${emp.id}" data-key="${d.key}" data-field="n" />
+        </td>`;
+      });
+
+      html += `</tr>`;
+    });
+
+    html += `</tbody>`;
+    table.innerHTML = html;
+
+    table.querySelectorAll("input[data-field]").forEach(inp => {
+      inp.addEventListener("input", e => {
+        setRec(e.target.dataset.emp, e.target.dataset.key, e.target.dataset.field, e.target.value);
+      });
+    });
+
+    table.querySelectorAll("input[data-meta]").forEach(inp => {
+      inp.addEventListener("input", e => {
+        const emp = state.employees.find(x => x.id === Number(e.target.dataset.emp));
+        if (emp) {
+          emp[e.target.dataset.meta] = e.target.value;
+          saveState();
+        }
+      });
+    });
+
+    renderTotals();
+  }
+
+  window.deleteEmp = function(id) {
+    if (!confirm("Hapus baris karyawan ini?")) return;
+    state.employees = state.employees.filter(e => e.id !== id);
+    saveState();
+    renderTable();
+  };
+
+  document.getElementById("addEmpBtn").addEventListener("click", () => {
+    const nextId = state.employees.length ? Math.max(...state.employees.map(e => e.id)) + 1 : 1;
+    state.employees.push({ id: nextId, nama: "", jobdesk: "" });
+    saveState();
+    renderTable();
+  });
+
+  yearSelect.addEventListener("change", () => {
+    currentYear = Number(yearSelect.value) || 2026;
+    currentWeekIdx = 0;
+    renderTable();
+  });
+
+  monthSelect.addEventListener("change", () => {
+    currentMonth = Number(monthSelect.value);
+    currentWeekIdx = 0;
+    renderTable();
+  });
+
+  weekSelect.addEventListener("change", () => {
+    currentWeekIdx = Number(weekSelect.value);
+    renderTable();
+  });
+
+  document.getElementById("prevWeekBtn").addEventListener("click", () => {
+    if (currentWeekIdx > 0) {
+      currentWeekIdx--;
+    } else if (currentMonth > 0) {
+      currentMonth--;
+      monthSelect.value = currentMonth;
+      currentWeekIdx = getWeeksInMonth(currentYear, currentMonth).length - 1;
+    } else {
+      currentYear--;
+      yearSelect.value = currentYear;
+      currentMonth = 11;
+      monthSelect.value = 11;
+      currentWeekIdx = getWeeksInMonth(currentYear, currentMonth).length - 1;
+    }
+    renderTable();
+  });
+
+  document.getElementById("nextWeekBtn").addEventListener("click", () => {
+    const weeks = getWeeksInMonth(currentYear, currentMonth);
+    if (currentWeekIdx < weeks.length - 1) {
+      currentWeekIdx++;
+    } else if (currentMonth < 11) {
+      currentMonth++;
+      monthSelect.value = currentMonth;
+      currentWeekIdx = 0;
+    } else {
+      currentYear++;
+      yearSelect.value = currentYear;
+      currentMonth = 0;
+      monthSelect.value = 0;
+      currentWeekIdx = 0;
+    }
+    renderTable();
+  });
+
+  document.getElementById("exportCsvBtn").addEventListener("click", () => {
+    let csv = "Nama,Jobdesk,Tanggal,Kehadiran,Lembur,NBH\n";
+    for (const [k, r] of Object.entries(state.records)) {
+      const [empId, dateStr] = k.split("|");
+      if (!dateStr.startsWith(`${currentYear}-`)) continue;
+      const emp = state.employees.find(e => e.id === Number(empId));
+      const nama = emp ? emp.nama : "";
+      const job = emp ? emp.jobdesk : "";
+      csv += `"${nama}","${job}","${dateStr}",${r.h || 0},${r.l || 0},${r.n || 0}\n`;
+    }
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `Rekap_Absensi_${currentYear}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  renderTable();
+</script>
+</body>
+</html>
